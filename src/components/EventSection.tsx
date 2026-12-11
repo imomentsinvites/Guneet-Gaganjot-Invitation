@@ -24,21 +24,20 @@ export default function EventSection({ event }: { event: WeddingEvent }) {
     return () => { document.removeEventListener("keydown", onKeyDown); document.body.classList.remove("wardrobe-open"); };
   }, [wardrobeOpen]);
 
-  const venueLinks = useMemo(() => {
-    const venues = new Map<string, { venue: string; address: string; mapUrl: string; ceremonies: string[] }>();
-    event.days.flatMap(day => day.ceremonies).forEach(ceremony => {
-      if (!ceremony.venue || !ceremony.address || !ceremony.mapUrl) return;
-      const key = `${ceremony.venue}|${ceremony.address}`;
-      const existing = venues.get(key);
-      if (existing) existing.ceremonies.push(ceremony.name);
-      else venues.set(key, {
-        venue: ceremony.venue,
-        address: ceremony.address,
-        mapUrl: ceremony.mapUrl,
-        ceremonies: [ceremony.name],
+  // Show each venue immediately after its final ceremony in this chapter.
+  // This keeps shared venues together without repeating the venue for every ceremony.
+  const lastVenueIndex = useMemo(() => {
+    const lastIndex = new Map<string, number>();
+    let index = 0;
+    event.days.forEach(day => {
+      day.ceremonies.forEach(ceremony => {
+        if (ceremony.venue && ceremony.address && ceremony.mapUrl) {
+          lastIndex.set(`${ceremony.venue}|${ceremony.address}`, index);
+        }
+        index += 1;
       });
     });
-    return Array.from(venues.values());
+    return lastIndex;
   }, [event]);
 
   return (
@@ -55,21 +54,49 @@ export default function EventSection({ event }: { event: WeddingEvent }) {
           <h2 id={`${event.id}-title`}>{event.title}</h2>
           <div className="event-divider"><i>✦</i></div>
           <div className="event-day-list">
-            {event.days.map((day, dayIndex) => (
-              <div className="event-day-block" key={day.dateLabel}>
-                <span className="event-date">{day.dateLabel}</span>
-                <div className="ceremony-list">
-                  {day.ceremonies.map((ceremony, ceremonyIndex) => (
-                    <div className="ceremony-item" key={`${ceremony.name}-${ceremonyIndex}`}>
-                      <h3>{ceremony.name}</h3>
-                      <p className="ceremony-time">{ceremony.time}</p>
-                    </div>
-                  ))}
+            {event.days.map((day, dayIndex) => {
+              const firstCeremonyIndex = event.days
+                .slice(0, dayIndex)
+                .reduce((total, previousDay) => total + previousDay.ceremonies.length, 0);
+
+              return (
+                <div className="event-day-block" key={day.dateLabel}>
+                  <span className="event-date">{day.dateLabel}</span>
+                  <div className="ceremony-list">
+                    {day.ceremonies.map((ceremony, ceremonyIndex) => {
+                      const globalIndex = firstCeremonyIndex + ceremonyIndex;
+                      const venueKey = `${ceremony.venue}|${ceremony.address}`;
+                      const showVenue = Boolean(
+                        ceremony.venue && ceremony.address && ceremony.mapUrl &&
+                        lastVenueIndex.get(venueKey) === globalIndex
+                      );
+
+                      return (
+                        <div className="ceremony-entry" key={`${ceremony.name}-${ceremonyIndex}`}>
+                          <div className="ceremony-item">
+                            <h3>{ceremony.name}</h3>
+                            <p className="ceremony-time">{ceremony.time}</p>
+                          </div>
+                          {showVenue && (
+                            <div className="chapter-venues ceremony-venue-group">
+                              <span className="venue-caption">VENUE</span>
+                              <div className="chapter-venue">
+                                <strong>{ceremony.venue}</strong>
+                                <span>{ceremony.address}</span>
+                                <a className="event-map-link" href={ceremony.mapUrl} target="_blank" rel="noreferrer">
+                                  <MapPin size={14} /> VIEW LOCATION <ExternalLink size={12} />
+                                </a>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
                 </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
-          {venueLinks.length > 0 && <div className="chapter-venues"><span className="venue-caption">VENUE{venueLinks.length > 1 ? "S" : ""}</span>{venueLinks.map(v => <div className="chapter-venue" key={`${v.venue}-${v.address}`}><strong>{v.venue}</strong><span>{v.address}</span><small className="venue-for">{v.ceremonies.length > 1 ? `For ${v.ceremonies.join(" · ")}` : `For ${v.ceremonies[0]}`}</small><a className="event-map-link" href={v.mapUrl} target="_blank" rel="noreferrer"><MapPin size={14} /> VIEW LOCATION <ExternalLink size={12} /></a></div>)}</div>}
           <button className="wardrobe-trigger" type="button" onClick={() => setWardrobeOpen(true)}>DRESS CODE <ChevronUp size={16} /></button>
         </div>
       </div>
