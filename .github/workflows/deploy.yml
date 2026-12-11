@@ -1,5 +1,5 @@
 
-name: Deploy Guneet and Gaganjot Wedding Invitation
+name: Deploy Guneet & Gaganjot Wedding Invitation
 
 on:
   push:
